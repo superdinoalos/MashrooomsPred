@@ -3,15 +3,16 @@ import joblib
 import uvicorn
 from pydantic import BaseModel
 import pandas as pd
+import numpy as np
 
 mushroom_app = FastAPI()
 
-# Загружаем модель и скалер (обученные на всех 22 признаках)
-model = joblib.load('mushroom_model.pkl')
-scaler = joblib.load('mushroom_scaler.pkl')
+
+model = joblib.load('mushroom_model (1).pkl')
+scaler = joblib.load('mushroom_scaler (1).pkl')
+encoders = joblib.load('mushroom_encoders (1).pkl')
 
 
-# Прописываем ВСЕ столбцы датасета
 class MushroomSchema(BaseModel):
     cap_shape: str
     cap_surface: str
@@ -36,30 +37,45 @@ class MushroomSchema(BaseModel):
     population: str
     habitat: str
 
+
 @mushroom_app.post('/predict')
 async def predict(mushroom: MushroomSchema):
-    # Превращаем данные в словарь
-    mushroom_dict = mushroom.dict()
 
-    # Извлекаем значения. Важно: порядок должен быть таким же, как при обучении!
-    # Мы используем list(mushroom_dict.values()), так как в Pydantic порядок полей сохраняется
-    features = list(mushroom_dict.values())
+    input_dict = mushroom.model_dump()
 
-    # Масштабируем данные
-    scaled_data = scaler.transform([features])
+    csv_columns = [
+        'cap-shape', 'cap-surface', 'cap-color', 'bruises', 'odor',
+        'gill-attachment', 'gill-spacing', 'gill-size', 'gill-color',
+        'stalk-shape', 'stalk-root', 'stalk-surface-above-ring',
+        'stalk-surface-below-ring', 'stalk-color-above-ring',
+        'stalk-color-below-ring', 'veil-type', 'veil-color',
+        'ring-number', 'ring-type', 'spore-print-color',
+        'population', 'habitat'
+    ]
 
-    # Делаем предсказание
-    prediction = model.predict(scaled_data)[0]
-    prediction = int(prediction)
+    features_list = []
+    for col in csv_columns:
+        pydantic_name = col.replace('-', '_')
+        letter_val = input_dict[pydantic_name]
 
-    # Расшифровка (p - poisonous (1), e - edible (0))
-    if prediction == 1:
-        result = 'poisonous'
-    else:
-        result = 'edible'
+        encoded_val = encoders[col].transform([letter_val])[0]
+        features_list.append(encoded_val)
 
-    return {'class': result}
+
+    features_df = pd.DataFrame([features_list], columns=csv_columns)
+
+
+    scaled_data = scaler.transform(features_df)
+
+
+    prediction = int(model.predict(scaled_data)[0])
+
+
+    res_text = encoders['class'].inverse_transform([prediction])[0]
+    final_result = 'poisonous' if res_text == 'p' else 'edible'
+
+    return {'class': final_result}
 
 
 if __name__ == '__main__':
-    uvicorn.run(mushroom_app, host='127.0.0.1', port=8000)
+    uvicorn.run(mushroom_app, host='127.0.0.1', port=8001)
