@@ -1,0 +1,9 @@
+{
+  "cap_shape": "x",
+  "cap_surface": "s",
+  "cap_color": "n",
+  "bruises": "t",
+  "odor": "p",
+  "gill_size": "n",
+  "gill_color": "k"
+}
